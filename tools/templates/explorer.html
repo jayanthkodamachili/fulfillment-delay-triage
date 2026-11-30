@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fulfillment-delay-triage | Interactive Audit Explorer</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569;
+      --border: #e2e8f0; --accent: #ea580c; --blue: #0284c7; --green: #16a34a; --red: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+    header { background: #0f172a; color: #f8fafc; padding: 28px 24px; border-bottom: 4px solid var(--accent); }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px; }
+    header .wrap { padding: 0; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    .sub { color: #cbd5e1; margin: 0; font-size: 15px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 20px 0; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .kpi-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+    .kpi-val { font-size: 24px; font-weight: 800; margin-top: 6px; font-family: ui-monospace, monospace; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0 16px; }
+    .tab { border: 1px solid var(--border); background: var(--card); color: var(--ink); padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .tab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .panel { display: none; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .panel.active { display: block; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: #f1f5f9; font-weight: 700; }
+    .num { text-align: right; font-family: ui-monospace, monospace; }
+    .bar-bg { background: #e2e8f0; border-radius: 6px; height: 12px; width: 100%; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 6px; }
+    .sim { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 14px; padding: 16px; background: #f8fafc; border-radius: 10px; border: 1px solid var(--border); }
+    input[type=range] { width: 100%; }
+    footer { text-align: center; color: var(--muted); font-size: 13px; padding: 24px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>fulfillment-delay-triage</h1>
+      <p class="sub">Interactive offline audit explorer: ROC-AUC invariance vs. seasonal false-escalation storms and capacity caps.</p>
+    </div>
+  </header>
+  <div class="wrap">
+    <div class="kpis" id="kpi-cards"></div>
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('exp1', this)">1. ROC Invariance vs. FP/TP</button>
+      <button class="tab" onclick="showTab('exp2', this)">2. 90-Day Policy Cost &amp; Capacity</button>
+      <button class="tab" onclick="showTab('exp3', this)">3. Calibration Drift Limit</button>
+      <button class="tab" onclick="showTab('sim', this)">4. Bayes Cutoff Simulator</button>
+    </div>
+    <div id="exp1" class="panel active"></div>
+    <div id="exp2" class="panel"></div>
+    <div id="exp3" class="panel"></div>
+    <div id="sim" class="panel">
+      <h2>Interactive Bayes Optimal Cutoff &amp; Base-Rate Simulator</h2>
+      <p>Adjust expedite cost, SLA penalty, intervention success rate, and seasonal delay base rate to compute the exact Bayes threshold and expected false escalations per true late shipment at 80% TPR / 10% FPR.</p>
+      <div class="sim">
+        <div>
+          <label><b>Expedite Cost ($):</b> <span id="v-exp">35</span></label>
+          <input id="s-exp" type="range" min="10" max="100" step="5" value="35" oninput="updateSim()" />
+        </div>
+        <div>
+          <label><b>SLA Penalty ($):</b> <span id="v-sla">220</span></label>
+          <input id="s-sla" type="range" min="80" max="500" step="10" value="220" oninput="updateSim()" />
+        </div>
+        <div>
+          <label><b>Intervention Success (%):</b> <span id="v-suc">85</span>%</label>
+          <input id="s-suc" type="range" min="40" max="100" step="5" value="85" oninput="updateSim()" />
+        </div>
+        <div>
+          <label><b>Delay Base Rate (%):</b> <span id="v-base">2</span>%</label>
+          <input id="s-base" type="range" min="1" max="30" step="1" value="2" oninput="updateSim()" />
+        </div>
+      </div>
+      <div class="kpis" id="sim-out"></div>
+    </div>
+  </div>
+  <footer>Zero-CDN static explorer generated from verified docs/experiments/*.json receipts.</footer>
+  <script>
+    const DATA = __DATA_JSON__;
+
+    function showTab(id, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function fmtUsd(v) { return '$' + Number(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+
+    function renderKpis() {
+      const m = DATA.metrics;
+      const cards = [
+        ['ROC-AUC Range (2% to 18%)', m.roc_auc_min.toFixed(4) + ' - ' + m.roc_auc_max.toFixed(4), '#0284c7'],
+        ['Off-Peak FP/TP Storm', m.fp_per_tp_at_2pct + ' (' + m.fp_per_tp_multiplier + 'x)', '#ea580c'],
+        ['90-Day Bayes Savings', fmtUsd(m.savings_vs_static_050_usd) + ' (' + m.savings_vs_static_050_pct + '%)', '#16a34a'],
+        ['Calibration Drift Penalty', '+' + fmtUsd(m.underconfident_penalty_usd), '#dc2626']
+      ];
+      document.getElementById('kpi-cards').innerHTML = cards.map(c =>
+        `<div class="kpi"><div class="kpi-label">${c[0]}</div><div class="kpi-val" style="color:${c[2]}">${c[1]}</div></div>`
+      ).join('');
+    }
+
+    function renderExp1() {
+      const rows = DATA.exp1.sweep.map(r => `<tr>
+        <td>${r.target_base_rate_pct.toFixed(1)}%</td>
+        <td class="num">${r.roc_auc.toFixed(4)}</td>
+        <td class="num">${r.precision_pct.toFixed(2)}%</td>
+        <td class="num">${r.recall_pct.toFixed(2)}%</td>
+        <td class="num"><b>${r.false_escalations_per_true.toFixed(2)}</b></td>
+        <td class="num">${r.overflow_dropped.toLocaleString()}</td>
+        <td class="num">${fmtUsd(r.total_cost_usd)}</td>
+      </tr>`).join('');
+      document.getElementById('exp1').innerHTML = `
+        <h2>Experiment 1: ROC-AUC Invariance vs. False-Escalation Storm</h2>
+        <p>Using a fixed peak-tuned threshold (${DATA.exp1.peak_tuned_threshold}), ROC-AUC varies by only ${DATA.exp1.roc_auc_spread.toFixed(4)} across a 9x base-rate swing, while false escalations per true late shipment explode ${DATA.exp1.fp_per_tp_multiplier}x.</p>
+        <table><thead><tr><th>Base Rate</th><th class="num">ROC-AUC</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">FP / TP</th><th class="num">Overflow</th><th class="num">30d Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderExp2() {
+      const pols = Object.entries(DATA.exp2.policy_totals_90d);
+      const maxC = Math.max(...pols.map(([, v]) => v.total_cost_usd));
+      const rows = pols.map(([name, v]) => `<tr>
+        <td><b>${name}</b></td>
+        <td class="num">${fmtUsd(v.expedite_cost_usd)}</td>
+        <td class="num">${fmtUsd(v.sla_penalty_usd)}</td>
+        <td class="num">${v.overflow_dropped.toLocaleString()}</td>
+        <td class="num"><b>${fmtUsd(v.total_cost_usd)}</b></td>
+        <td style="width:160px"><div class="bar-bg"><div class="bar-fill" style="width:${(100*v.total_cost_usd/maxC).toFixed(1)}%"></div></div></td>
+      </tr>`).join('');
+      document.getElementById('exp2').innerHTML = `
+        <h2>Experiment 2: 90-Day Seasonal Policy Cost &amp; Capacity Audit (${DATA.exp2.total_shipments_90d.toLocaleString()} Shipments)</h2>
+        <p>Daily fulfillment center capacity is capped at ${DATA.exp2.daily_triage_capacity} escalations/day. Bayes prior-odds adjustment with risk-ranked capacity saves ${fmtUsd(DATA.exp2.savings_vs_static_050_usd)} (${DATA.exp2.savings_vs_static_050_pct}%) over static 0.50.</p>
+        <table><thead><tr><th>Policy</th><th class="num">Expedite ($)</th><th class="num">SLA Penalty ($)</th><th class="num">Overflow</th><th class="num">90d Total ($)</th><th>Relative Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderExp3() {
+      const rows = DATA.exp3.sweep.map(r => `<tr>
+        <td>T = ${r.temperature.toFixed(2)}</td>
+        <td class="num">${r.roc_auc.toFixed(4)}</td>
+        <td class="num">${r.ece.toFixed(4)}</td>
+        <td class="num">${r.worked_total.toLocaleString()}</td>
+        <td class="num">${r.precision_pct.toFixed(2)}%</td>
+        <td class="num">${r.recall_pct.toFixed(2)}%</td>
+        <td class="num"><b>${fmtUsd(r.total_cost_usd)}</b></td>
+      </tr>`).join('');
+      document.getElementById('exp3').innerHTML = `
+        <h2>Experiment 3: Calibration Drift Sensitivity (Honest Limit)</h2>
+        <p>ROC-AUC stays strictly identical (${DATA.exp3.sweep[0].roc_auc.toFixed(4)}) across all temperatures, yet probability miscalibration adds +${fmtUsd(DATA.exp3.overconfident_penalty_usd)} at T=0.50 and +${fmtUsd(DATA.exp3.underconfident_penalty_usd)} at T=2.00.</p>
+        <table><thead><tr><th>Temperature</th><th class="num">ROC-AUC</th><th class="num">ECE</th><th class="num">Worked</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">30d Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function updateSim() {
+      const exp = Number(document.getElementById('s-exp').value);
+      const sla = Number(document.getElementById('s-sla').value);
+      const suc = Number(document.getElementById('s-suc').value) / 100.0;
+      const base = Number(document.getElementById('s-base').value) / 100.0;
+      document.getElementById('v-exp').textContent = exp;
+      document.getElementById('v-sla').textContent = sla;
+      document.getElementById('v-suc').textContent = Math.round(suc * 100);
+      document.getElementById('v-base').textContent = Math.round(base * 100);
+
+      const pStar = Math.min(1, exp / (sla * suc));
+      const fpPerTp = ((1 - base) * 0.10) / (base * 0.80);
+      const prec = 100 / (1 + fpPerTp);
+      document.getElementById('sim-out').innerHTML = `
+        <div class="kpi"><div class="kpi-label">Bayes Optimal Threshold p*</div><div class="kpi-val" style="color:#0284c7">${(pStar*100).toFixed(2)}%</div></div>
+        <div class="kpi"><div class="kpi-label">Implied FP/TP (80% TPR / 10% FPR)</div><div class="kpi-val" style="color:#ea580c">${fpPerTp.toFixed(2)}</div></div>
+        <div class="kpi"><div class="kpi-label">Implied Escalation Precision</div><div class="kpi-val" style="color:#16a34a">${prec.toFixed(1)}%</div></div>`;
+    }
+
+    renderKpis(); renderExp1(); renderExp2(); renderExp3(); updateSim();
+  </script>
+</body>
+</html>
