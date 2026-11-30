@@ -101,7 +101,9 @@ def generate_regime_batch(
     )
 
 
-def generate_seasonal_cycle(policy: TriagePolicyConfig) -> tuple[ShipmentBatch, list[ShipmentBatch]]:
+def generate_seasonal_cycle(
+    policy: TriagePolicyConfig,
+) -> tuple[ShipmentBatch, list[ShipmentBatch]]:
     """Generate training batch plus ordered seasonal regime evaluation batches."""
     train_days = max(1, policy.model.train_samples // policy.shipments_per_day)
     train_batch = generate_regime_batch(

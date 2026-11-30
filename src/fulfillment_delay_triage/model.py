@@ -74,7 +74,9 @@ def adjust_prior_probability(
     if not (0.0 < source_prior < 1.0) or not (0.0 < target_prior < 1.0):
         raise ValueError("Priors must be strictly between 0 and 1")
     logits = _logit(np.asarray(probs, dtype=np.float64))
-    log_odds_shift = np.log((target_prior / (1.0 - target_prior)) / (source_prior / (1.0 - source_prior)))
+    target_odds = target_prior / (1.0 - target_prior)
+    source_odds = source_prior / (1.0 - source_prior)
+    log_odds_shift = np.log(target_odds / source_odds)
     return _sigmoid(logits + log_odds_shift)
 
 
