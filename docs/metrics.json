@@ -1,0 +1,80 @@
+{
+  "metrics": {
+    "tests_total": 77,
+    "coverage_line_pct": 100.0,
+    "total_shipments_90d": 54000,
+    "daily_triage_capacity": 90,
+    "roc_auc_min": 0.8716,
+    "roc_auc_max": 0.8988,
+    "roc_auc_spread": 0.0272,
+    "fp_per_tp_at_2pct": 14.25,
+    "fp_per_tp_at_18pct": 1.07,
+    "fp_per_tp_multiplier": 13.32,
+    "precision_at_2pct": 6.56,
+    "precision_at_18pct": 48.33,
+    "bayes_90d_cost_usd": 823435.0,
+    "static_050_90d_cost_usd": 1010535.0,
+    "static_offpeak_90d_cost_usd": 1083249.0,
+    "static_peak_90d_cost_usd": 1110234.0,
+    "savings_vs_static_050_usd": 187100.0,
+    "savings_vs_static_050_pct": 18.51,
+    "savings_vs_static_peak_usd": 286799.0,
+    "savings_vs_static_peak_pct": 25.83,
+    "peak_offpeak_tuned_recall_pct": 3.17,
+    "overconfident_penalty_usd": 14748.0,
+    "underconfident_penalty_usd": 49475.0
+  },
+  "anchors": {
+    "tests_total": [
+      "{} tests"
+    ],
+    "coverage_line_pct": [
+      "{}% line coverage"
+    ],
+    "roc_auc_min": [
+      "{:.4f}"
+    ],
+    "roc_auc_max": [
+      "{:.4f}"
+    ],
+    "fp_per_tp_at_2pct": [
+      "{} false escalations",
+      "{}"
+    ],
+    "fp_per_tp_at_18pct": [
+      "{}"
+    ],
+    "fp_per_tp_multiplier": [
+      "{}x"
+    ],
+    "precision_at_2pct": [
+      "{}%"
+    ],
+    "bayes_90d_cost_usd": [
+      "${:,.2f}"
+    ],
+    "static_050_90d_cost_usd": [
+      "${:,.2f}"
+    ],
+    "savings_vs_static_050_usd": [
+      "${:,.2f}"
+    ],
+    "savings_vs_static_050_pct": [
+      "{}%"
+    ],
+    "peak_offpeak_tuned_recall_pct": [
+      "{}%"
+    ],
+    "underconfident_penalty_usd": [
+      "+${:,.2f}"
+    ]
+  },
+  "checked_documents": [
+    "README.md",
+    "CHANGELOG.md",
+    "docs/adr/ADR-001-bayes-prior-odds-and-cost-threshold.md",
+    "docs/adr/ADR-002-risk-ranked-daily-ops-capacity-queue.md",
+    "docs/adr/ADR-003-calibration-drift-limits-under-fixed-roc.md"
+  ],
+  "note": "Every value is produced by running the test suite and deterministic experiments."
+}

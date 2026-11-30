@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fulfillment-delay-triage | Interactive Audit Explorer</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569;
+      --border: #e2e8f0; --accent: #ea580c; --blue: #0284c7; --green: #16a34a; --red: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+    header { background: #0f172a; color: #f8fafc; padding: 28px 24px; border-bottom: 4px solid var(--accent); }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px; }
+    header .wrap { padding: 0; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    .sub { color: #cbd5e1; margin: 0; font-size: 15px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 20px 0; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .kpi-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+    .kpi-val { font-size: 24px; font-weight: 800; margin-top: 6px; font-family: ui-monospace, monospace; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0 16px; }
+    .tab { border: 1px solid var(--border); background: var(--card); color: var(--ink); padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .tab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .panel { display: none; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .panel.active { display: block; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: #f1f5f9; font-weight: 700; }
+    .num { text-align: right; font-family: ui-monospace, monospace; }
+    .bar-bg { background: #e2e8f0; border-radius: 6px; height: 12px; width: 100%; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 6px; }
+    .sim { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 14px; padding: 16px; background: #f8fafc; border-radius: 10px; border: 1px solid var(--border); }
+    input[type=range] { width: 100%; }
+    footer { text-align: center; color: var(--muted); font-size: 13px; padding: 24px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>fulfillment-delay-triage</h1>
+      <p class="sub">Interactive offline audit explorer: ROC-AUC invariance vs. seasonal false-escalation storms and capacity caps.</p>
+    </div>
+  </header>
+  <div class="wrap">
+    <div class="kpis" id="kpi-cards"></div>
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('exp1', this)">1. ROC Invariance vs. FP/TP</button>
+      <button class="tab" onclick="showTab('exp2', this)">2. 90-Day Policy Cost &amp; Capacity</button>
+      <button class="tab" onclick="showTab('exp3', this)">3. Calibration Drift Limit</button>
+      <button class="tab" onclick="showTab('sim', this)">4. Bayes Cutoff Simulator</button>
+    </div>
+    <div id="exp1" class="panel active"></div>
+    <div id="exp2" class="panel"></div>
+    <div id="exp3" class="panel"></div>
+    <div id="sim" class="panel">
+      <h2>Interactive Bayes Optimal Cutoff &amp; Base-Rate Simulator</h2>
+      <p>Adjust expedite cost, SLA penalty, intervention success rate, and seasonal delay base rate to compute the exact Bayes threshold and expected false escalations per true late shipment at 80% TPR / 10% FPR.</p>
+      <div class="sim">
+        <div>
+          <label><b>Expedite Cost ($):</b> <span id="v-exp">35</span></label>
+          <input id="s-exp" type="range" min="10" max="100" step="5" value="35" oninput="updateSim()" />
+        </div>
+        <div>
+          <label><b>SLA Penalty ($):</b> <span id="v-sla">220</span></label>
+          <input id="s-sla" type="range" min="80" max="500" step="10" value="220" oninput="updateSim()" />
+        </div>
+        <div>
+          <label><b>Intervention Success (%):</b> <span id="v-suc">85</span>%</label>
+          <input id="s-suc" type="range" min="40" max="100" step="5" value="85" oninput="updateSim()" />
+        </div>
+        <div>
+          <label><b>Delay Base Rate (%):</b> <span id="v-base">2</span>%</label>
+          <input id="s-base" type="range" min="1" max="30" step="1" value="2" oninput="updateSim()" />
+        </div>
+      </div>
+      <div class="kpis" id="sim-out"></div>
+    </div>
+  </div>
+  <footer>Zero-CDN static explorer generated from verified docs/experiments/*.json receipts.</footer>
+  <script>
+    const DATA = {"metrics": {"tests_total": 77, "coverage_line_pct": 100.0, "total_shipments_90d": 54000, "daily_triage_capacity": 90, "roc_auc_min": 0.8716, "roc_auc_max": 0.8988, "roc_auc_spread": 0.0272, "fp_per_tp_at_2pct": 14.25, "fp_per_tp_at_18pct": 1.07, "fp_per_tp_multiplier": 13.32, "precision_at_2pct": 6.56, "precision_at_18pct": 48.33, "bayes_90d_cost_usd": 823435.0, "static_050_90d_cost_usd": 1010535.0, "static_offpeak_90d_cost_usd": 1083249.0, "static_peak_90d_cost_usd": 1110234.0, "savings_vs_static_050_usd": 187100.0, "savings_vs_static_050_pct": 18.51, "savings_vs_static_peak_usd": 286799.0, "savings_vs_static_peak_pct": 25.83, "peak_offpeak_tuned_recall_pct": 3.17, "overconfident_penalty_usd": 14748.0, "underconfident_penalty_usd": 49475.0}, "exp1": {"experiment": "exp1_roc_invariance_vs_false_escalations", "peak_tuned_threshold": 0.065, "roc_auc_min": 0.8716, "roc_auc_max": 0.8988, "roc_auc_spread": 0.0272, "fp_per_tp_at_2pct": 14.25, "fp_per_tp_at_18pct": 1.07, "fp_per_tp_multiplier": 13.32, "precision_at_2pct": 6.56, "precision_at_18pct": 48.33, "sweep": [{"target_base_rate_pct": 2.0, "realized_base_rate_pct": 2.0, "roc_auc": 0.8988, "precision_pct": 6.56, "recall_pct": 49.17, "false_escalations_per_true": 14.25, "overflow_dropped": 2477, "total_cost_usd": 177756.0}, {"target_base_rate_pct": 5.0, "realized_base_rate_pct": 4.96, "roc_auc": 0.8977, "precision_pct": 16.0, "recall_pct": 48.43, "false_escalations_per_true": 5.25, "overflow_dropped": 2391, "total_cost_usd": 245821.0}, {"target_base_rate_pct": 8.0, "realized_base_rate_pct": 8.09, "roc_auc": 0.8821, "precision_pct": 23.85, "recall_pct": 44.23, "false_escalations_per_true": 3.19, "overflow_dropped": 2276, "total_cost_usd": 328532.0}, {"target_base_rate_pct": 12.0, "realized_base_rate_pct": 12.01, "roc_auc": 0.8785, "precision_pct": 34.56, "recall_pct": 43.17, "false_escalations_per_true": 1.89, "overflow_dropped": 2389, "total_cost_usd": 431284.0}, {"target_base_rate_pct": 18.0, "realized_base_rate_pct": 17.96, "roc_auc": 0.8716, "precision_pct": 48.33, "recall_pct": 40.36, "false_escalations_per_true": 1.07, "overflow_dropped": 2409, "total_cost_usd": 597860.0}]}, "exp2": {"experiment": "exp2_policy_cost_and_capacity_audit", "total_shipments_90d": 54000, "daily_triage_capacity": 90, "bayes_90d_cost_usd": 823435.0, "static_050_90d_cost_usd": 1010535.0, "static_offpeak_90d_cost_usd": 1083249.0, "static_peak_90d_cost_usd": 1110234.0, "savings_vs_static_050_usd": 187100.0, "savings_vs_static_050_pct": 18.51, "savings_vs_static_peak_usd": 286799.0, "savings_vs_static_peak_pct": 25.83, "offpeak_peak_tuned_fp_per_tp": 14.79, "peak_offpeak_tuned_recall_pct": 3.17, "offpeak_roc_auc": 0.9185, "peak_roc_auc": 0.8718, "policy_totals_90d": {"static_050": {"total_cost_usd": 1010535.0, "expedite_cost_usd": 48860.0, "sla_penalty_usd": 961675.0, "overflow_penalty_usd": 0.0, "overflow_dropped": 0, "true_positives": 855, "false_positives": 541, "false_negatives": 4243}, "static_offpeak_tuned": {"total_cost_usd": 1083249.0, "expedite_cost_usd": 12740.0, "sla_penalty_usd": 1070509.0, "overflow_penalty_usd": 0.0, "overflow_dropped": 0, "true_positives": 273, "false_positives": 91, "false_negatives": 4825}, "static_peak_tuned": {"total_cost_usd": 1110234.0, "expedite_cost_usd": 283500.0, "sla_penalty_usd": 720819.0, "overflow_penalty_usd": 105915.0, "overflow_dropped": 7061, "true_positives": 2143, "false_positives": 5957, "false_negatives": 2955}, "bayes_cost_capacity": {"total_cost_usd": 823435.0, "expedite_cost_usd": 190400.0, "sla_penalty_usd": 607310.0, "overflow_penalty_usd": 25725.0, "overflow_dropped": 1715, "true_positives": 2750, "false_positives": 2690, "false_negatives": 2348}}, "regimes": [{"regime": "off_peak", "label": "Off-Peak (2%)", "n_shipments": 18000, "realized_base_rate_pct": 2.01, "roc_auc": 0.9185, "brier_raw": 0.0266, "brier_adjusted": 0.0165, "ece_raw": 0.0556, "ece_adjusted": 0.0064, "policies": [{"policy_name": "static_050", "regime": "off_peak", "base_rate_pct": 2.01, "roc_auc": 0.9185, "threshold_used": 0.5, "escalated_total": 500, "worked_total": 500, "overflow_dropped": 0, "true_positives": 151, "false_positives": 349, "false_negatives": 210, "precision_pct": 30.2, "recall_pct": 41.83, "false_escalations_per_true": 2.31, "expedite_cost_usd": 17500.0, "sla_penalty_usd": 51183.0, "overflow_penalty_usd": 0.0, "total_cost_usd": 68683.0}, {"policy_name": "static_offpeak_tuned", "regime": "off_peak", "base_rate_pct": 2.01, "roc_auc": 0.9185, "threshold_used": 0.745, "escalated_total": 124, "worked_total": 124, "overflow_dropped": 0, "true_positives": 62, "false_positives": 62, "false_negatives": 299, "precision_pct": 50.0, "recall_pct": 17.17, "false_escalations_per_true": 1.0, "expedite_cost_usd": 4340.0, "sla_penalty_usd": 67826.0, "overflow_penalty_usd": 0.0, "total_cost_usd": 72166.0}, {"policy_name": "static_peak_tuned", "regime": "off_peak", "base_rate_pct": 2.01, "roc_auc": 0.9185, "threshold_used": 0.065, "escalated_total": 5010, "worked_total": 2700, "overflow_dropped": 2310, "true_positives": 171, "false_positives": 2529, "false_negatives": 190, "precision_pct": 6.33, "recall_pct": 47.37, "false_escalations_per_true": 14.79, "expedite_cost_usd": 94500.0, "sla_penalty_usd": 47443.0, "overflow_penalty_usd": 34650.0, "total_cost_usd": 176593.0}, {"policy_name": "bayes_cost_capacity", "regime": "off_peak", "base_rate_pct": 2.01, "roc_auc": 0.9185, "threshold_used": 0.1872, "escalated_total": 538, "worked_total": 538, "overflow_dropped": 0, "true_positives": 156, "false_positives": 382, "false_negatives": 205, "precision_pct": 29.0, "recall_pct": 43.21, "false_escalations_per_true": 2.45, "expedite_cost_usd": 18830.0, "sla_penalty_usd": 50248.0, "overflow_penalty_usd": 0.0, "total_cost_usd": 69078.0}]}, {"regime": "shoulder", "label": "Shoulder (8%)", "n_shipments": 18000, "realized_base_rate_pct": 8.25, "roc_auc": 0.8857, "brier_raw": 0.0561, "brier_adjusted": 0.0561, "ece_raw": 0.0079, "ece_adjusted": 0.0055, "policies": [{"policy_name": "static_050", "regime": "shoulder", "base_rate_pct": 8.25, "roc_auc": 0.8857, "threshold_used": 0.5, "escalated_total": 459, "worked_total": 459, "overflow_dropped": 0, "true_positives": 319, "false_positives": 140, "false_negatives": 1166, "precision_pct": 69.5, "recall_pct": 21.48, "false_escalations_per_true": 0.44, "expedite_cost_usd": 16065.0, "sla_penalty_usd": 267047.0, "overflow_penalty_usd": 0.0, "total_cost_usd": 283112.0}, {"policy_name": "static_offpeak_tuned", "regime": "shoulder", "base_rate_pct": 8.25, "roc_auc": 0.8857, "threshold_used": 0.745, "escalated_total": 128, "worked_total": 128, "overflow_dropped": 0, "true_positives": 108, "false_positives": 20, "false_negatives": 1377, "precision_pct": 84.38, "recall_pct": 7.27, "false_escalations_per_true": 0.19, "expedite_cost_usd": 4480.0, "sla_penalty_usd": 306504.0, "overflow_penalty_usd": 0.0, "total_cost_usd": 310984.0}, {"policy_name": "static_peak_tuned", "regime": "shoulder", "base_rate_pct": 8.25, "roc_auc": 0.8857, "threshold_used": 0.065, "escalated_total": 5073, "worked_total": 2700, "overflow_dropped": 2373, "true_positives": 668, "false_positives": 2032, "false_negatives": 817, "precision_pct": 24.74, "recall_pct": 44.98, "false_escalations_per_true": 3.04, "expedite_cost_usd": 94500.0, "sla_penalty_usd": 201784.0, "overflow_penalty_usd": 35595.0, "total_cost_usd": 331879.0}, {"policy_name": "bayes_cost_capacity", "regime": "shoulder", "base_rate_pct": 8.25, "roc_auc": 0.8857, "threshold_used": 0.1872, "escalated_total": 2202, "worked_total": 2202, "overflow_dropped": 0, "true_positives": 872, "false_positives": 1330, "false_negatives": 613, "precision_pct": 39.6, "recall_pct": 58.72, "false_escalations_per_true": 1.53, "expedite_cost_usd": 77070.0, "sla_penalty_usd": 163636.0, "overflow_penalty_usd": 0.0, "total_cost_usd": 240706.0}]}, {"regime": "peak", "label": "Peak (18%)", "n_shipments": 18000, "realized_base_rate_pct": 18.07, "roc_auc": 0.8718, "brier_raw": 0.1222, "brier_adjusted": 0.1022, "ece_raw": 0.1064, "ece_adjusted": 0.0413, "policies": [{"policy_name": "static_050", "regime": "peak", "base_rate_pct": 18.07, "roc_auc": 0.8718, "threshold_used": 0.5, "escalated_total": 437, "worked_total": 437, "overflow_dropped": 0, "true_positives": 385, "false_positives": 52, "false_negatives": 2867, "precision_pct": 88.1, "recall_pct": 11.84, "false_escalations_per_true": 0.14, "expedite_cost_usd": 15295.0, "sla_penalty_usd": 643445.0, "overflow_penalty_usd": 0.0, "total_cost_usd": 658740.0}, {"policy_name": "static_offpeak_tuned", "regime": "peak", "base_rate_pct": 18.07, "roc_auc": 0.8718, "threshold_used": 0.745, "escalated_total": 112, "worked_total": 112, "overflow_dropped": 0, "true_positives": 103, "false_positives": 9, "false_negatives": 3149, "precision_pct": 91.96, "recall_pct": 3.17, "false_escalations_per_true": 0.09, "expedite_cost_usd": 3920.0, "sla_penalty_usd": 696179.0, "overflow_penalty_usd": 0.0, "total_cost_usd": 700099.0}, {"policy_name": "static_peak_tuned", "regime": "peak", "base_rate_pct": 18.07, "roc_auc": 0.8718, "threshold_used": 0.065, "escalated_total": 5078, "worked_total": 2700, "overflow_dropped": 2378, "true_positives": 1304, "false_positives": 1396, "false_negatives": 1948, "precision_pct": 48.3, "recall_pct": 40.1, "false_escalations_per_true": 1.07, "expedite_cost_usd": 94500.0, "sla_penalty_usd": 471592.0, "overflow_penalty_usd": 35670.0, "total_cost_usd": 601762.0}, {"policy_name": "bayes_cost_capacity", "regime": "peak", "base_rate_pct": 18.07, "roc_auc": 0.8718, "threshold_used": 0.1872, "escalated_total": 4415, "worked_total": 2700, "overflow_dropped": 1715, "true_positives": 1722, "false_positives": 978, "false_negatives": 1530, "precision_pct": 63.78, "recall_pct": 52.95, "false_escalations_per_true": 0.57, "expedite_cost_usd": 94500.0, "sla_penalty_usd": 393426.0, "overflow_penalty_usd": 25725.0, "total_cost_usd": 513651.0}]}]}, "exp3": {"experiment": "exp3_calibration_drift_sensitivity", "regime": "shoulder", "bayes_threshold": 0.1872, "calibrated_cost_usd": 240706.0, "overconfident_t05_cost_usd": 255454.0, "underconfident_t20_cost_usd": 290181.0, "overconfident_penalty_usd": 14748.0, "underconfident_penalty_usd": 49475.0, "sweep": [{"temperature": 0.5, "roc_auc": 0.8857, "ece": 0.046, "worked_total": 1106, "precision_pct": 53.16, "recall_pct": 39.6, "total_cost_usd": 255454.0}, {"temperature": 0.75, "roc_auc": 0.8857, "ece": 0.0267, "worked_total": 1595, "precision_pct": 46.33, "recall_pct": 49.76, "total_cost_usd": 244332.0}, {"temperature": 1.0, "roc_auc": 0.8857, "ece": 0.0055, "worked_total": 2202, "precision_pct": 39.6, "recall_pct": 58.72, "total_cost_usd": 240706.0}, {"temperature": 1.5, "roc_auc": 0.8857, "ece": 0.0452, "worked_total": 2700, "precision_pct": 36.0, "recall_pct": 65.45, "total_cost_usd": 256821.0}, {"temperature": 2.0, "roc_auc": 0.8857, "ece": 0.0915, "worked_total": 2700, "precision_pct": 36.0, "recall_pct": 65.45, "total_cost_usd": 290181.0}]}};
+
+    function showTab(id, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function fmtUsd(v) { return '$' + Number(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+
+    function renderKpis() {
+      const m = DATA.metrics;
+      const cards = [
+        ['ROC-AUC Range (2% to 18%)', m.roc_auc_min.toFixed(4) + ' - ' + m.roc_auc_max.toFixed(4), '#0284c7'],
+        ['Off-Peak FP/TP Storm', m.fp_per_tp_at_2pct + ' (' + m.fp_per_tp_multiplier + 'x)', '#ea580c'],
+        ['90-Day Bayes Savings', fmtUsd(m.savings_vs_static_050_usd) + ' (' + m.savings_vs_static_050_pct + '%)', '#16a34a'],
+        ['Calibration Drift Penalty', '+' + fmtUsd(m.underconfident_penalty_usd), '#dc2626']
+      ];
+      document.getElementById('kpi-cards').innerHTML = cards.map(c =>
+        `<div class="kpi"><div class="kpi-label">${c[0]}</div><div class="kpi-val" style="color:${c[2]}">${c[1]}</div></div>`
+      ).join('');
+    }
+
+    function renderExp1() {
+      const rows = DATA.exp1.sweep.map(r => `<tr>
+        <td>${r.target_base_rate_pct.toFixed(1)}%</td>
+        <td class="num">${r.roc_auc.toFixed(4)}</td>
+        <td class="num">${r.precision_pct.toFixed(2)}%</td>
+        <td class="num">${r.recall_pct.toFixed(2)}%</td>
+        <td class="num"><b>${r.false_escalations_per_true.toFixed(2)}</b></td>
+        <td class="num">${r.overflow_dropped.toLocaleString()}</td>
+        <td class="num">${fmtUsd(r.total_cost_usd)}</td>
+      </tr>`).join('');
+      document.getElementById('exp1').innerHTML = `
+        <h2>Experiment 1: ROC-AUC Invariance vs. False-Escalation Storm</h2>
+        <p>Using a fixed peak-tuned threshold (${DATA.exp1.peak_tuned_threshold}), ROC-AUC varies by only ${DATA.exp1.roc_auc_spread.toFixed(4)} across a 9x base-rate swing, while false escalations per true late shipment explode ${DATA.exp1.fp_per_tp_multiplier}x.</p>
+        <table><thead><tr><th>Base Rate</th><th class="num">ROC-AUC</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">FP / TP</th><th class="num">Overflow</th><th class="num">30d Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderExp2() {
+      const pols = Object.entries(DATA.exp2.policy_totals_90d);
+      const maxC = Math.max(...pols.map(([, v]) => v.total_cost_usd));
+      const rows = pols.map(([name, v]) => `<tr>
+        <td><b>${name}</b></td>
+        <td class="num">${fmtUsd(v.expedite_cost_usd)}</td>
+        <td class="num">${fmtUsd(v.sla_penalty_usd)}</td>
+        <td class="num">${v.overflow_dropped.toLocaleString()}</td>
+        <td class="num"><b>${fmtUsd(v.total_cost_usd)}</b></td>
+        <td style="width:160px"><div class="bar-bg"><div class="bar-fill" style="width:${(100*v.total_cost_usd/maxC).toFixed(1)}%"></div></div></td>
+      </tr>`).join('');
+      document.getElementById('exp2').innerHTML = `
+        <h2>Experiment 2: 90-Day Seasonal Policy Cost &amp; Capacity Audit (${DATA.exp2.total_shipments_90d.toLocaleString()} Shipments)</h2>
+        <p>Daily fulfillment center capacity is capped at ${DATA.exp2.daily_triage_capacity} escalations/day. Bayes prior-odds adjustment with risk-ranked capacity saves ${fmtUsd(DATA.exp2.savings_vs_static_050_usd)} (${DATA.exp2.savings_vs_static_050_pct}%) over static 0.50.</p>
+        <table><thead><tr><th>Policy</th><th class="num">Expedite ($)</th><th class="num">SLA Penalty ($)</th><th class="num">Overflow</th><th class="num">90d Total ($)</th><th>Relative Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderExp3() {
+      const rows = DATA.exp3.sweep.map(r => `<tr>
+        <td>T = ${r.temperature.toFixed(2)}</td>
+        <td class="num">${r.roc_auc.toFixed(4)}</td>
+        <td class="num">${r.ece.toFixed(4)}</td>
+        <td class="num">${r.worked_total.toLocaleString()}</td>
+        <td class="num">${r.precision_pct.toFixed(2)}%</td>
+        <td class="num">${r.recall_pct.toFixed(2)}%</td>
+        <td class="num"><b>${fmtUsd(r.total_cost_usd)}</b></td>
+      </tr>`).join('');
+      document.getElementById('exp3').innerHTML = `
+        <h2>Experiment 3: Calibration Drift Sensitivity (Honest Limit)</h2>
+        <p>ROC-AUC stays strictly identical (${DATA.exp3.sweep[0].roc_auc.toFixed(4)}) across all temperatures, yet probability miscalibration adds +${fmtUsd(DATA.exp3.overconfident_penalty_usd)} at T=0.50 and +${fmtUsd(DATA.exp3.underconfident_penalty_usd)} at T=2.00.</p>
+        <table><thead><tr><th>Temperature</th><th class="num">ROC-AUC</th><th class="num">ECE</th><th class="num">Worked</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">30d Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function updateSim() {
+      const exp = Number(document.getElementById('s-exp').value);
+      const sla = Number(document.getElementById('s-sla').value);
+      const suc = Number(document.getElementById('s-suc').value) / 100.0;
+      const base = Number(document.getElementById('s-base').value) / 100.0;
+      document.getElementById('v-exp').textContent = exp;
+      document.getElementById('v-sla').textContent = sla;
+      document.getElementById('v-suc').textContent = Math.round(suc * 100);
+      document.getElementById('v-base').textContent = Math.round(base * 100);
+
+      const pStar = Math.min(1, exp / (sla * suc));
+      const fpPerTp = ((1 - base) * 0.10) / (base * 0.80);
+      const prec = 100 / (1 + fpPerTp);
+      document.getElementById('sim-out').innerHTML = `
+        <div class="kpi"><div class="kpi-label">Bayes Optimal Threshold p*</div><div class="kpi-val" style="color:#0284c7">${(pStar*100).toFixed(2)}%</div></div>
+        <div class="kpi"><div class="kpi-label">Implied FP/TP (80% TPR / 10% FPR)</div><div class="kpi-val" style="color:#ea580c">${fpPerTp.toFixed(2)}</div></div>
+        <div class="kpi"><div class="kpi-label">Implied Escalation Precision</div><div class="kpi-val" style="color:#16a34a">${prec.toFixed(1)}%</div></div>`;
+    }
+
+    renderKpis(); renderExp1(); renderExp2(); renderExp3(); updateSim();
+  </script>
+</body>
+</html>

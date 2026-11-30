@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="250" viewBox="0 0 1200 250">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="250" rx="14" fill="url(#bg)"/>
+  <rect x="0" y="0" width="8" height="250" fill="#f97316"/>
+  <text x="48" y="64" fill="#fb923c" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700" letter-spacing="1.5">SUPPLY CHAIN ML RISK TRIAGE</text>
+  <text x="48" y="114" fill="#f8fafc" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="40" font-weight="800">fulfillment-delay-triage</text>
+  <text x="48" y="152" fill="#cbd5e1" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="18">ROC-AUC stays flat (~0.87 to 0.90) while false escalations swing 13.3x from peak to off-peak.</text>
+
+  <g transform="translate(48, 178)">
+    <rect width="235" height="48" rx="8" fill="#1e293b" stroke="#334155"/>
+    <text x="16" y="21" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11" font-weight="600">OFF-PEAK FALSE ESCALATIONS</text>
+    <text x="16" y="40" fill="#fb923c" font-family="ui-monospace, monospace" font-size="16" font-weight="700">14.25 FP/TP (13.32x)</text>
+  </g>
+  <g transform="translate(303, 178)">
+    <rect width="235" height="48" rx="8" fill="#1e293b" stroke="#334155"/>
+    <text x="16" y="21" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11" font-weight="600">90-DAY BAYES SAVINGS</text>
+    <text x="16" y="40" fill="#34d399" font-family="ui-monospace, monospace" font-size="16" font-weight="700">$187,100 (18.5%)</text>
+  </g>
+  <g transform="translate(558, 178)">
+    <rect width="235" height="48" rx="8" fill="#1e293b" stroke="#334155"/>
+    <text x="16" y="21" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11" font-weight="600">PEAK RECALL COLLAPSE</text>
+    <text x="16" y="40" fill="#f87171" font-family="ui-monospace, monospace" font-size="16" font-weight="700">3.17% (Static Off-Peak)</text>
+  </g>
+  <g transform="translate(813, 178)">
+    <rect width="235" height="48" rx="8" fill="#1e293b" stroke="#334155"/>
+    <text x="16" y="21" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11" font-weight="600">VERIFIED SUITE</text>
+    <text x="16" y="40" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="16" font-weight="700">77 Tests | 100.0%</text>
+  </g>
+</svg>
