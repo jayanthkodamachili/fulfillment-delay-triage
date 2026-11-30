@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.py linguist-language=Python
+*.sql linguist-language=SQL
+*.sh linguist-language=Shell
+*.yaml linguist-language=YAML
+docs/index.html linguist-documentation
+docs/banner.svg linguist-documentation
+docs/architecture.svg linguist-documentation
+docs/experiments/*.json linguist-generated
+docs/metrics.json linguist-generated

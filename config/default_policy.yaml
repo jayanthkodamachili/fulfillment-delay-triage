@@ -1,0 +1,26 @@
+seed: 42
+shipments_per_day: 600
+days_per_regime: 30
+regimes:
+  off_peak:
+    target_delay_rate: 0.02
+    label: "Off-Peak (2%)"
+  shoulder:
+    target_delay_rate: 0.08
+    label: "Shoulder (8%)"
+  peak:
+    target_delay_rate: 0.18
+    label: "Peak (18%)"
+economics:
+  expedite_cost_usd: 35.0
+  sla_penalty_usd: 220.0
+  intervention_success_rate: 0.85
+  daily_triage_capacity: 90
+  overflow_handling_penalty_usd: 15.0
+model:
+  l2_reg: 0.5
+  train_base_rate: 0.08
+  train_samples: 12000
+  static_default_threshold: 0.50
+  offpeak_precision_target: 0.50
+  peak_recall_target: 0.75
