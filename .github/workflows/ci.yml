@@ -2,25 +2,45 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["main"]
   pull_request:
-    branches: [main]
+    branches: ["main"]
+
+permissions:
+  contents: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install runtime dependencies
-        run: python -m pip install --upgrade pip numpy scipy PyYAML
-      - name: Run full verification pipeline
-        run: make verify
+
+      - name: Install core package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Run repository hygiene checks
+        run: python tools/check_repo_hygiene.py
+
+      - name: Run static lint checks
+        run: PYTHONPATH=src python tools/check_lint.py
+
+      - name: Run test suite
+        run: PYTHONPATH=src python tools/run_tests.py
+
+      - name: Verify published README metrics against committed receipts
+        run: PYTHONPATH=src python tools/check_numbers.py
